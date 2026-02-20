@@ -1,151 +1,83 @@
 /*
- * WARNING: You have specified IN1, IN2, IN3, IN4 to be connected to SD1, CMD, SD0, CLK.
- * On the ESP8266 (NodeMCU), these pins (GPIO 6, 7, 8, 11) are used for the internal SPI flash memory.
- * USING THESE PINS WILL CAUSE THE ESP8266 TO CRASH IMMEDIATELY. 
- * Please reassign IN1, IN2, IN3, IN4 to safe pins (e.g., D4, D5, D6, RX, TX).
+ * SIMPLE MOTOR TEST CODE
+ * ======================
+ * This code ONLY turns on the motors. No WiFi, no PID, no encoders.
  * 
- * WARNING 2: D0 (GPIO16) does not support hardware interrupts. The right encoder interrupt 
- * is attached to D1 instead.
+ * ⚠️ CRITICAL REASON WHY ONLY ONE MOTOR IS RUNNING ⚠️
+ * You are using pins SD1 (8), CMD (11), SD0 (7), and CLK (6) for IN1, IN2, IN3, IN4.
+ * The ESP8266 uses these EXACT pins to read its own memory. 
+ * Because the ESP is constantly talking to its memory, it is sending random, 
+ * high-speed signals to your motor driver. This causes the motors to behave 
+ * randomly (or only one to run) and will eventually crash the board.
+ * 
+ * YOU MUST MOVE IN1, IN2, IN3, IN4 TO DIFFERENT PINS.
+ * 
+ * Suggested Safe Pins for IN1-IN4 (since D0-D3 are used for encoders):
+ * IN1 -> D4 (GPIO2)
+ * IN2 -> D5 (GPIO14)
+ * IN3 -> D6 (GPIO12)
+ * IN4 -> RX (GPIO3)  <-- Note: You won't be able to use Serial Monitor if you use RX
  */
 
 #include <Arduino.h>
-#include <ESP8266WiFi.h>
-#include <ArduinoOTA.h>
-#include <FastPID.h>
-
-// WiFi Credentials
-const char* ssid = "Al";
-const char* password = "Aluminium";
 
 // Motor Pins
 #define ENA D7
 #define ENB D8
+
+// --- CHANGE THESE PINS ON YOUR ACTUAL WIRING ---
+// Currently set to the flash pins you requested, but THEY WILL NOT WORK PROPERLY.
 #define IN1 8  // SD1
 #define IN2 11 // CMD
 #define IN3 7  // SD0
 #define IN4 6  // CLK
 
-// Encoder Pins
-#define LEFT_ENC_A D2
-#define LEFT_ENC_B D3
-#define RIGHT_ENC_A D0
-#define RIGHT_ENC_B D1
-
-// Encoders
-volatile long leftTicks = 0;
-volatile long rightTicks = 0;
-
-void IRAM_ATTR leftEncISR() {
-  if (digitalRead(LEFT_ENC_A) == digitalRead(LEFT_ENC_B)) {
-    leftTicks++;
-  } else {
-    leftTicks--;
-  }
-}
-
-void IRAM_ATTR rightEncISR() {
-  if (digitalRead(RIGHT_ENC_A) == digitalRead(RIGHT_ENC_B)) {
-    rightTicks++;
-  } else {
-    rightTicks--;
-  }
-}
-
-// PID Variables
-int leftTargetSpeed = 0, leftCurrentSpeed = 0;
-int rightTargetSpeed = 0, rightCurrentSpeed = 0;
-
-// PID Tuning Parameters
-float Kp = 2.0, Ki = 5.0, Kd = 1.0, Hz = 10;
-FastPID leftPID(Kp, Ki, Kd, Hz, 11, true); // 11-bit output for ESP8266 (-1024 to 1023)
-FastPID rightPID(Kp, Ki, Kd, Hz, 11, true);
-
-unsigned long lastTime = 0;
-
-void applyMotorPWM(int lPWM, int rPWM) {
-  if (lPWM >= 0) {
-    digitalWrite(IN1, HIGH);
-    digitalWrite(IN2, LOW);
-    analogWrite(ENA, lPWM);
-  } else {
-    digitalWrite(IN1, LOW);
-    digitalWrite(IN2, HIGH);
-    analogWrite(ENA, -lPWM);
-  }
-
-  if (rPWM >= 0) {
-    digitalWrite(IN3, HIGH);
-    digitalWrite(IN4, LOW);
-    analogWrite(ENB, rPWM);
-  } else {
-    digitalWrite(IN3, LOW);
-    digitalWrite(IN4, HIGH);
-    analogWrite(ENB, -rPWM);
-  }
-}
-
-// Function to set target speeds
-void setMotorSpeeds(int leftTarget, int rightTarget) {
-  leftTargetSpeed = leftTarget;
-  rightTargetSpeed = rightTarget;
-}
-
 void setup() {
-  Serial.begin(115200);
-
-  // Setup WiFi & OTA
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(ssid, password);
-  while (WiFi.waitForConnectResult() != WL_CONNECTED) {
-    delay(5000);
-    ESP.restart();
-  }
-  ArduinoOTA.begin();
-
-  // Setup Pins
+  // Set all motor control pins to outputs
   pinMode(ENA, OUTPUT);
   pinMode(ENB, OUTPUT);
   pinMode(IN1, OUTPUT);
   pinMode(IN2, OUTPUT);
   pinMode(IN3, OUTPUT);
   pinMode(IN4, OUTPUT);
-
-  pinMode(LEFT_ENC_A, INPUT_PULLUP);
-  pinMode(LEFT_ENC_B, INPUT_PULLUP);
-  pinMode(RIGHT_ENC_A, INPUT_PULLUP);
-  pinMode(RIGHT_ENC_B, INPUT_PULLUP);
-
-  attachInterrupt(digitalPinToInterrupt(LEFT_ENC_A), leftEncISR, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(RIGHT_ENC_B), rightEncISR, CHANGE);
-
-  // Setup PID
-  leftPID.setOutputRange(-1023, 1023);
-  rightPID.setOutputRange(-1023, 1023);
-
-  // Example: Set target speed to 50 ticks per 100ms
-  setMotorSpeeds(50, 50);
 }
 
 void loop() {
-  ArduinoOTA.handle();
+  // --- MOVE FORWARD ---
+  // Left Motor Forward
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+  analogWrite(ENA, 512); // Half speed (0-1023)
 
-  unsigned long now = millis();
-  if (now - lastTime >= 100) {
-    noInterrupts();
-    long lTicks = leftTicks;
-    long rTicks = rightTicks;
-    leftTicks = 0;
-    rightTicks = 0;
-    interrupts();
+  // Right Motor Forward
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+  analogWrite(ENB, 512); // Half speed (0-1023)
 
-    leftCurrentSpeed = lTicks;
-    rightCurrentSpeed = rTicks;
+  delay(2000); // Run for 2 seconds
 
-    int lPWM = leftPID.step(leftTargetSpeed, leftCurrentSpeed);
-    int rPWM = rightPID.step(rightTargetSpeed, rightCurrentSpeed);
+  // --- STOP ---
+  analogWrite(ENA, 0);
+  analogWrite(ENB, 0);
+  
+  delay(1000); // Stop for 1 second
 
-    applyMotorPWM(lPWM, rPWM);
+  // --- MOVE BACKWARD ---
+  // Left Motor Backward
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+  analogWrite(ENA, 512);
 
-    lastTime = now;
-  }
+  // Right Motor Backward
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+  analogWrite(ENB, 512);
+
+  delay(2000); // Run for 2 seconds
+
+  // --- STOP ---
+  analogWrite(ENA, 0);
+  analogWrite(ENB, 0);
+  
+  delay(1000); // Stop for 1 second
 }
