@@ -4,18 +4,18 @@
 const char* ssid = "Al";
 const char* password = "Aluminium";
 
-constexpr int ENA_PIN = 25;
-constexpr int ENB_PIN = 26;
+constexpr int ENA_PIN = 21;
+constexpr int ENB_PIN = 19;
 
-constexpr int IN1_PIN = 33;
-constexpr int IN2_PIN = 32;
-constexpr int IN3_PIN = 18;
-constexpr int IN4_PIN = 19;
+constexpr int IN1_PIN = 32;
+constexpr int IN2_PIN = 33;
+constexpr int IN3_PIN = 25;
+constexpr int IN4_PIN = 26;
 
 constexpr int LEFT_C1_PIN = 14;
 constexpr int LEFT_C2_PIN = 27;
-constexpr int RIGHT_C1_PIN = 13;
-constexpr int RIGHT_C2_PIN = 12;
+constexpr int RIGHT_C1_PIN = 18;
+constexpr int RIGHT_C2_PIN = 5;
 
 void connectWiFi(uint32_t timeoutMs) {
   WiFi.mode(WIFI_STA);
@@ -52,8 +52,8 @@ void moveForward() {
   digitalWrite(ENA_PIN, HIGH);
   digitalWrite(ENB_PIN, HIGH);
 
-  digitalWrite(IN1_PIN, HIGH);
-  digitalWrite(IN2_PIN, LOW);
+  digitalWrite(IN1_PIN, LOW);
+  digitalWrite(IN2_PIN, HIGH);
   digitalWrite(IN3_PIN, HIGH);
   digitalWrite(IN4_PIN, LOW);
 }
@@ -87,9 +87,10 @@ void setup() {
 
   stopMotors();
 
-  Serial.println("ENA=GPIO25, ENB=GPIO26");
+  Serial.println("ENA=GPIO21, ENB=GPIO19");
+  Serial.println("IN1/IN2/IN3/IN4 = GPIO32/GPIO33/GPIO25/GPIO26");
   Serial.println("Left encoder C1/C2 = GPIO14/GPIO27");
-  Serial.println("Right encoder C1/C2 = GPIO13/GPIO12");
+  Serial.println("Right encoder C1/C2 = GPIO13/GPIO4");
 
   connectWiFi(15000);
   printEncoderState();
