@@ -73,7 +73,7 @@ void setup() {
   // Start with motors off
   setMotors(0, 0);
 
-  Serial.begin(9600);
+  Serial.begin(115200);
   Serial.println(F("PID Line Follower Ready"));
 }
 

@@ -1,0 +1,17 @@
+{
+    "terminal.integrated.defaultProfile.windows": "PowerShell",
+    "terminal.integrated.automationProfile.windows": {
+        "path": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    },
+    "terminal.integrated.env.windows": {
+        "PATH": "C:\\Users\\vilas\\.platformio\\penv\\Scripts;${env:PATH}"
+    },
+    "terminal.integrated.profiles.windows": {
+        "PowerShell": {
+            "source": "PowerShell"
+        }
+    },
+    "terminal.integrated.shell.windows": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+    "platformio-ide.customPATH": "C:\\Users\\vilas\\.platformio\\penv\\Scripts;${env:Path}",
+    "platformio-ide.useBuiltinPIOCore": true
+}
