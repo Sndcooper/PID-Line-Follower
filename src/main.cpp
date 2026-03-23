@@ -1,113 +1,187 @@
+﻿// ============================================================
+// Line Follower – BASIC (no PID / no PD)
+// 5 digital IR sensors  ·  2 encoder motors  ·  90° turn logic
+// ============================================================
+#include "robot_pins.h"
 #include <Arduino.h>
-#include <WiFi.h>
 
-const char* ssid = "Al";
-const char* password = "Aluminium";
+using namespace robot_pins;
 
-constexpr int ENA_PIN = 21;
-constexpr int ENB_PIN = 19;
+// ---------- LEDC PWM channels for ESP32 ---------------------
+constexpr uint8_t LEDC_CH_ENA = 0; // LEDC channel for left motor
+constexpr uint8_t LEDC_CH_ENB = 1; // LEDC channel for right motor
+constexpr int LEDC_FREQ = 5000;    // 5 kHz PWM frequency
+constexpr uint8_t LEDC_RES = 8;    // 8-bit resolution (0-255)
 
-constexpr int IN1_PIN = 32;
-constexpr int IN2_PIN = 33;
-constexpr int IN3_PIN = 25;
-constexpr int IN4_PIN = 26;
+// ---------- Tuning constants --------------------------------
+constexpr int BASE_SPEED = 150;      // PWM 0-255
+constexpr int TURN_SPEED = 120;      // inner-wheel speed during gentle turn
+constexpr int HARD_TURN_SPEED = 200; // outer-wheel speed during hard turn
+constexpr int PULSES_PER_REV = 710;  // encoder PPR (≈700-720)
+constexpr int PULSES_90_DEG = 370;   // CALIBRATE on your robot
+constexpr int TURN_PWM = 180;        // PWM during 90° pivot
 
-constexpr int LEFT_C1_PIN = 14;
-constexpr int LEFT_C2_PIN = 27;
-constexpr int RIGHT_C1_PIN = 18;
-constexpr int RIGHT_C2_PIN = 5;
+// ---------- Encoder state -----------------------------------
+volatile long leftPulses = 0;
+volatile long rightPulses = 0;
 
-void connectWiFi(uint32_t timeoutMs) {
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(ssid, password);
+void IRAM_ATTR leftISR() {
+  leftPulses +=
+      (digitalRead(encoder::L_C1) ^ digitalRead(encoder::L_C2)) ? 1 : -1;
+}
+void IRAM_ATTR rightISR() {
+  rightPulses +=
+      (digitalRead(encoder::R_C1) ^ digitalRead(encoder::R_C2)) ? 1 : -1;
+}
 
-  uint32_t start = millis();
-  Serial.print("Connecting WiFi");
-  while (WiFi.status() != WL_CONNECTED && (millis() - start) < timeoutMs) {
-    Serial.print('.');
-    delay(300);
-  }
-  Serial.println();
-
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.print("WiFi connected. IP: ");
-    Serial.println(WiFi.localIP());
+// ---------- Motor helpers -----------------------------------
+void setLeftMotor(int pwm) {
+  if (pwm >= 0) {
+    digitalWrite(motor::IN1, LOW);
+    digitalWrite(motor::IN2, HIGH);
   } else {
-    Serial.println("WiFi connect timeout.");
+    digitalWrite(motor::IN1, HIGH);
+    digitalWrite(motor::IN2, LOW);
+    pwm = -pwm;
   }
+  ledcWrite(LEDC_CH_ENA, constrain(pwm, 0, 255));
 }
 
-void printEncoderState() {
-  Serial.print("L(C1,C2)=");
-  Serial.print(digitalRead(LEFT_C1_PIN));
-  Serial.print(',');
-  Serial.print(digitalRead(LEFT_C2_PIN));
-  Serial.print("  R(C1,C2)=");
-  Serial.print(digitalRead(RIGHT_C1_PIN));
-  Serial.print(',');
-  Serial.println(digitalRead(RIGHT_C2_PIN));
-}
-
-void moveForward() {
-  digitalWrite(ENA_PIN, HIGH);
-  digitalWrite(ENB_PIN, HIGH);
-
-  digitalWrite(IN1_PIN, LOW);
-  digitalWrite(IN2_PIN, HIGH);
-  digitalWrite(IN3_PIN, HIGH);
-  digitalWrite(IN4_PIN, LOW);
+void setRightMotor(int pwm) {
+  if (pwm >= 0) {
+    digitalWrite(motor::IN3, LOW);
+    digitalWrite(motor::IN4, HIGH);
+  } else {
+    digitalWrite(motor::IN3, HIGH);
+    digitalWrite(motor::IN4, LOW);
+    pwm = -pwm;
+  }
+  ledcWrite(LEDC_CH_ENB, constrain(pwm, 0, 255));
 }
 
 void stopMotors() {
-  digitalWrite(ENA_PIN, LOW);
-  digitalWrite(ENB_PIN, LOW);
-  digitalWrite(IN1_PIN, LOW);
-  digitalWrite(IN2_PIN, LOW);
-  digitalWrite(IN3_PIN, LOW);
-  digitalWrite(IN4_PIN, LOW);
+  setLeftMotor(0);
+  setRightMotor(0);
 }
 
-void setup() {
-  Serial.begin(115200);
-  delay(800);
-  Serial.println();
-  Serial.println("=== ESP32 WiFi + Motor Forward Test ===");
-
-  pinMode(ENA_PIN, OUTPUT);
-  pinMode(ENB_PIN, OUTPUT);
-  pinMode(IN1_PIN, OUTPUT);
-  pinMode(IN2_PIN, OUTPUT);
-  pinMode(IN3_PIN, OUTPUT);
-  pinMode(IN4_PIN, OUTPUT);
-
-  pinMode(LEFT_C1_PIN, INPUT_PULLUP);
-  pinMode(LEFT_C2_PIN, INPUT_PULLUP);
-  pinMode(RIGHT_C1_PIN, INPUT_PULLUP);
-  pinMode(RIGHT_C2_PIN, INPUT_PULLUP);
-
-  stopMotors();
-
-  Serial.println("ENA=GPIO21, ENB=GPIO19");
-  Serial.println("IN1/IN2/IN3/IN4 = GPIO32/GPIO33/GPIO25/GPIO26");
-  Serial.println("Left encoder C1/C2 = GPIO14/GPIO27");
-  Serial.println("Right encoder C1/C2 = GPIO13/GPIO4");
-
-  connectWiFi(15000);
-  printEncoderState();
+// ---------- IR helpers --------------------------------------
+// Returns bitmask [LM LMid M RMid RM] (bit4..bit0)
+uint8_t readIR() {
+  uint8_t v = 0;
+  for (int i = 0; i < 5; i++) {
+    v |= (digitalRead(ir::ALL[i]) << (4 - i));
+  }
+  Serial.print("IR: ");
+  Serial.println(v);
+  return v;
 }
 
-void loop() {
-  Serial.println("Motors FORWARD for 10 seconds");
-  moveForward();
-  for (int i = 0; i < 10; i++) {
-    printEncoderState();
-    delay(1000);
+// ---------- 90° pivot turn using encoders -------------------
+// dir: -1 = left,  +1 = right
+void pivot90(int dir) {
+  // Reset encoder counts
+  noInterrupts();
+  leftPulses = 0;
+  rightPulses = 0;
+  interrupts();
+
+  // Point-turn: one wheel forward, other backward
+  setLeftMotor(-dir * TURN_PWM);
+  setRightMotor(dir * TURN_PWM);
+
+  // Wait until either wheel reaches target pulses
+  while (true) {
+    noInterrupts();
+    long lp = abs(leftPulses);
+    long rp = abs(rightPulses);
+    interrupts();
+
+    if (lp >= PULSES_90_DEG || rp >= PULSES_90_DEG)
+      break;
   }
 
-  Serial.println("Motors STOP for 2 seconds");
   stopMotors();
-  for (int i = 0; i < 2; i++) {
-    printEncoderState();
-    delay(1000);
+  delay(50); // brief settle
+}
+
+// ---------- Setup -------------------------------------------
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+
+  // Motor direction pins
+  const uint8_t dirPins[] = {motor::IN1, motor::IN2, motor::IN3, motor::IN4};
+  for (auto p : dirPins)
+    pinMode(p, OUTPUT);
+
+  // Motor PWM via LEDC (ESP32 does not support analogWrite)
+  ledcSetup(LEDC_CH_ENA, LEDC_FREQ, LEDC_RES);
+  ledcAttachPin(motor::ENA, LEDC_CH_ENA);
+  ledcSetup(LEDC_CH_ENB, LEDC_FREQ, LEDC_RES);
+  ledcAttachPin(motor::ENB, LEDC_CH_ENB);
+
+  // IR pins
+  for (auto p : ir::ALL)
+    pinMode(p, INPUT);
+
+  // Encoder pins + interrupts
+  pinMode(encoder::L_C1, INPUT_PULLUP);
+  pinMode(encoder::L_C2, INPUT_PULLUP);
+  pinMode(encoder::R_C1, INPUT_PULLUP);
+  pinMode(encoder::R_C2, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(encoder::L_C1), leftISR, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(encoder::R_C1), rightISR, CHANGE);
+
+  stopMotors();
+  Serial.println("=== BASIC LINE FOLLOWER (no PID) ===");
+}
+
+// ---------- Main loop ---------------------------------------
+void loop() {
+  uint8_t s = readIR();
+
+  // Bit positions: LM=4  LMid=3  M=2  RMid=1  RM=0
+  bool LM = s & 0x10;
+  bool LMid = s & 0x08;
+  bool M = s & 0x04;
+  bool RMid = s & 0x02;
+  bool RM = s & 0x01;
+
+  // ---- 90° turn detection (safer: opposite side must be OFF) ----
+  if (M && LMid && LM && !RMid && !RM) {
+    Serial.println("90° LEFT");
+    pivot90(-1);
+    return;
+  }
+  if (M && RMid && RM && !LMid && !LM) {
+    Serial.println("90° RIGHT");
+    pivot90(1);
+    return;
+  }
+
+  // ---- Normal line following --------------------------------
+  if (M && !LMid && !RMid) {
+    // Centred – go straight
+    setLeftMotor(BASE_SPEED);
+    setRightMotor(BASE_SPEED);
+  } else if (LMid && !LM) {
+    // Slightly left – gentle left correction
+    setLeftMotor(TURN_SPEED);
+    setRightMotor(BASE_SPEED);
+  } else if (RMid && !RM) {
+    // Slightly right – gentle right correction
+    setLeftMotor(BASE_SPEED);
+    setRightMotor(TURN_SPEED);
+  } else if (LM) {
+    // Far left – hard left
+    setLeftMotor(0);
+    setRightMotor(HARD_TURN_SPEED);
+  } else if (RM) {
+    // Far right – hard right
+    setLeftMotor(HARD_TURN_SPEED);
+    setRightMotor(0);
+  } else {
+    // All off line – stop
+    stopMotors();
   }
 }

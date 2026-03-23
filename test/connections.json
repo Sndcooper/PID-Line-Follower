@@ -1,0 +1,42 @@
+{
+  "motor": {
+    "ena": 21,
+    "enb": 19,
+    "in": {
+      "in1": 32,
+      "in2": 33,
+      "in3": 25,
+      "in4": 26
+    }
+  },
+  "programming": {
+    "ftdi": {
+      "txd": "UART0_TX",
+      "rxd": "UART0_RX"
+    }
+  },
+  "ir": {
+    "left_most": 23,
+    "left_middle": 22,
+    "middle": 17,
+    "right_middle": 16,
+    "right_most": 13,
+    "order": [
+      "left_most",
+      "left_middle",
+      "middle",
+      "right_middle",
+      "right_most"
+    ]
+  },
+  "encoder": {
+    "left": {
+      "c1": 14,
+      "c2": 27
+    },
+    "right": {
+      "c1": 18,
+      "c2": 5
+    }
+  }
+}

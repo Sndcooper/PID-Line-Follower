@@ -1,0 +1,12 @@
+ena- g21
+enb g19
+
+in 1-4 g32, g33, g25, g26
+txd and rxd for ftdi programming
+
+5ir setup
+
+left most left middle middle rightmiddle righmost - g23, g22, g17, g16, g13
+
+L_C1 = 14, L_C2 = 27
+R_C1 = 18, R_C2 = 5
