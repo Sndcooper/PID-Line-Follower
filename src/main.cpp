@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 // PID Line Follower
 // ============================================================
 #include "robot_pins.h"
@@ -173,6 +173,13 @@ void loop() {
 
   setLeftMotor(leftSpeed);
   setRightMotor(rightSpeed);
+
+  // --- DIAGNOSTICS ---
+  static unsigned long lastPrint = 0;
+  if (millis() - lastPrint > 500) {
+    Serial.printf("Error: %d | LeftPWM: %d | RightPWM: %d\n", error, leftSpeed, rightSpeed);
+    lastPrint = millis();
+  }
   
   // Note: No delay() here. PID loop runs as fast as possible.
 }
