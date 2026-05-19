@@ -1,29 +1,41 @@
-# Line Follower Project (NodeMCU / ESP8266)
+# 🤖 linefollower2
 
-This project contains multiple versions of a motor control program for a NodeMCU (ESP8266) based robot.
+An advanced, ESP32-based PID line-following robot optimized for high velocity and live tuning over Bluetooth. This project has evolved from an ESP8266 (NodeMCU) platform to a modern ESP32 environment, integrating custom LEDC motor drivers, live parameter manipulation, and intelligent recovery algorithms.
 
-## File Explanations
+---
 
-### 1. `src/main_arduino_pid.cpp` (Active File)
-This is the **currently active** program that will be compiled and uploaded to your NodeMCU.
-*   **What it does:** 
-    *   Connects to your WiFi network (`Al`) and enables Over-The-Air (OTA) programming.
-    *   Reads the left and right motor encoders using hardware interrupts to determine the actual speed of the motors.
-    *   Uses the standard **Arduino-PID-Library** (`PID_v1.h`) to calculate the necessary PWM signals to make the motors spin at a specific target speed.
-    *   Includes a `setMotorSpeeds(leftTarget, rightTarget)` function to easily set the desired speed (in encoder ticks per 100ms).
+## 🔥 Features & Novelty
 
-### 2. `src/main_fast_pid.cpp.example` (Alternative Version)
-This is an alternative version of the motor control program.
-*   **What it does:** It performs the exact same functions as `main_arduino_pid.cpp` (WiFi, OTA, reading encoders, controlling motor speed), but it uses the **FastPID** library instead of the standard Arduino PID library. FastPID uses integer math instead of floating-point math, which can be faster on some microcontrollers.
-*   **Why `.cpp.example`?** PlatformIO compiles all `.cpp` files in the `src` folder. If both files ended in `.cpp`, they would conflict because they both define a `setup()` and `loop()` function. The `.example` extension prevents this file from being compiled. 
-*   **How to use it:** If you want to use the FastPID version instead, rename this file to `main_fast_pid.cpp` and rename the other file to `main_arduino_pid.cpp.example`.
+1. **Live Bluetooth PID Tuning**: Instead of repeatedly recompiling to tweak variables, tuning changes can be injected live over Bluetooth Serial (`LineFollowerBT`), dramatically speeding up the calibration phase.
+2. **Weighted "Smart" Error Algorithms**: Leverages an array of 5 digital IR sensors with calculated positional weights (e.g., `-54, -27, 0, 27, 54`), generating continuous approximations of the line position despite discrete inputs.
+3. **Line Memory Recovery (Last Known State)**: If the robot is actively bumped or careens off-course, the system captures the `lastActiveError`. The robot will auto-spin in the recovery direction until the line is re-established.
+4. **PWM Optimization (20kHz)**: Upgraded entirely to the ESP32 `ledcWrite` functionality running at 20,000 Hz, removing audible motor whine and allowing incredibly granular N20 motor torque configurations.
 
-### 3. `src/main_uno.cpp.bak` (Backup File)
-This is a backup of your original code.
-*   **What it does:** This was your original line follower code written for the Arduino Uno. It reads 7 IR sensors and uses a simple PID loop to steer the robot by adjusting the left and right motor speeds based on the line position.
-*   **Why `.bak`?** The `.bak` extension stands for "backup". It prevents PlatformIO from compiling this file, ensuring it doesn't conflict with your new NodeMCU code, while keeping your original work safe.
+## 🛠 Project Structure Overview
+*Refer to the individual `README.md` files inside each directory for granular details.*
 
-## ⚠️ CRITICAL HARDWARE WARNINGS ⚠️
+- `/src`: **Active Firmware.** Contains `main.cpp`, the ESP32 PID line follower. 
+- `/include`: Holds hardware pin maps and component pin mappings (`robot_pins.h`).
+- `/lib`: Third-party dependencies (FastPID, Arduino-PID-Library) maintained locally to avoid version desync.
+- `/docs`: Auxiliary documentation, including the rigorous **PID Tuning Guide** (`pid_tuning_guide.md`).
+- `/archive`: Organized graveyards of older architecture implementations (ESP8266 legacy code, auto-tune prototypes, hardware diagnostic programs).
 
-1.  **Flash Memory Pins (SD1, CMD, SD0, CLK):** The code currently defines `IN1`, `IN2`, `IN3`, `IN4` on pins `8`, `11`, `7`, `6`. On the ESP8266, these pins are physically wired to the internal SPI flash memory. **Using these pins as outputs will cause the NodeMCU to crash immediately.** You **must** reassign `IN1-IN4` to safe pins (e.g., `D4`, `D5`, `D6`, `RX`, `TX`) before running the code.
-2.  **D0 Interrupts:** Pin `D0` (GPIO16) on the ESP8266 **does not support hardware interrupts**. The right encoder interrupt is attached to `D1` instead to ensure the encoder can be read properly.
+## 🚀 Getting Started
+
+### Hardware
+*   **Controller:** ESP32 Dev Board
+*   **Motor Driver:** L298N 
+*   **Sensors:** 5x Digital IR Sensor Array
+*   **Actuators:** 2x N20 Encoder Motors 
+
+### Software Execution
+The codebase utilizes **PlatformIO**. 
+1. Build environment relies on `esp32dev`, running the Arduino core framework.
+2. Ensure you are connected to `COM10` matching the config in `platformio.ini`.
+3. Simply execute **PlatformIO: Upload** to flash.
+
+## 🚩 Issues Solved During Development
+
+- **SPI Flash Collision:** Initial builds (on ESP8266 legacy code) attempted assigning L298N pins to D0-D4 ranges crashing internal Flash modules. Solved by carefully generating `robot_pins.h` customized for ESP32.
+- **Audible Motor Whine & Current Spikes:** Standard `analogWrite` created awful acoustic harmonics. Refactored entirely to ESP32's `LEDC` hardware timer channels (20 kHz base freq).
+- **Integral Windup:** Standard PID configs made the robot swing aggressively near tight turns as error accumulated. Discovered PD control (dropping Ki directly to 0) operates much more stably for this mechanical footprint.
